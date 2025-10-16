@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dan's Data Sorter</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .card-container { perspective: 1000px; }
+        .card { transition: transform 0.4s ease-in-out, opacity 0.4s ease-in-out, border-color 0.3s ease-in-out; transform-style: preserve-3d; position: relative; }
+        .card.exit-left { transform: translateX(-150%) rotate(-30deg); opacity: 0; }
+        .card.exit-right { transform: translateX(150%) rotate(30deg); opacity: 0; }
+        .card.exit-down { transform: translateY(150%) rotate(10deg); opacity: 0; }
+        .btn { transition: background-color 0.2s ease-in-out, transform 0.1s ease-in-out; }
+        .btn:active { transform: scale(0.95); }
+        .assist-valid { background-color: #eafaf1; border-left: 4px solid #27ae60; color: #27ae60; }
+        .assist-invalid { background-color: #f9ebea; border-left: 4px solid #c0392b; color: #c0392b; }
+        .container-fade { transition: opacity 0.5s ease-in-out; }
+        .highlight-valid { background-color: #eafaf1; border-radius: 4px; padding: 2px 4px; margin: -2px -4px; }
+        .highlight-invalid { background-color: #f9ebea; border-radius: 4px; padding: 2px 4px; margin: -2px -4px; }
+        .edit-icon { cursor: pointer; position: absolute; top: 1rem; right: 1rem; font-size: 1.5rem; color: #9ab; z-index: 10;}
+        .edit-icon:hover { color: #3498db; }
+        .search-icon { cursor: pointer; display: inline-block; margin-left: 8px; font-size: 1em; color: #9ab; }
+        .search-icon:hover { color: #3498db; }
+        #header-container { transition: all 0.4s ease-in-out; }
+        .result-tab { cursor: pointer; }
+        .result-tab.active { border-color: #3b82f6; color: #3b82f6; background-color: #eff6ff; }
+        .tab-pane { display: none; }
+        .tab-pane.active { display: block; }
+        .spinner { border: 4px solid #f3f3f3; border-top: 4px solid #3498db; border-radius: 50%; width: 32px; height: 32px; animation: spin 1s linear infinite; margin: auto;}
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="bg-rose-50 text-gray-800 flex items-center justify-center min-h-screen p-4">
+
+<div class="w-full max-w-2xl mx-auto">
+    <div id="header-container" class="text-center mb-6">
+        <div id="logo-container" class="w-20 h-20 mx-auto mb-4 rounded-full bg-white flex items-center justify-center shadow-md border-2 border-rose-100 transition-all duration-400">
+            <svg class="w-12 h-12 text-rose-500 transition-all duration-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 3h18v18H3zM21 9H3M21 15H3M9 3v18M15 3v18"></path>
+            </svg>
+        </div>
+        <h1 id="title-header" class="text-3xl font-bold text-gray-900 transition-all duration-400">Dan's CSV Sorter</h1>
+    </div>
+
+    <div id="upload-container" class="container-fade text-center bg-white rounded-xl shadow-lg p-8 max-w-md mx-auto">
+        <p class="text-base text-gray-600">Triage your CSV data, one row at a time.</p>
+        <div class="mt-8">
+            <label for="csvFileInput" class="w-full h-48 flex flex-col items-center justify-center bg-gray-50 rounded-lg border-2 border-dashed border-gray-300 cursor-pointer hover:bg-gray-100">
+                <svg class="w-12 h-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path></svg>
+                <span class="mt-2 text-sm font-medium text-gray-500">Click to upload or drag and drop</span>
+                <span id="fileName" class="mt-1 text-xs text-gray-500">Master CSV file</span>
+            </label>
+            <input type="file" id="csvFileInput" class="hidden" accept=".csv">
+        </div>
+    </div>
+
+    <div id="main-app-container" class="hidden">
+        <div class="flex justify-between items-center mb-2">
+            <div id="progress-container" class="text-sm font-medium text-gray-600"></div>
+            <button id="toggle-view-btn" class="text-sm text-blue-600 hover:text-blue-800 font-semibold">Switch to Bulk Mode</button>
+        </div>
+
+        <div id="sorter-container" class="container-fade opacity-0">
+            <button id="undo-btn" class="hidden w-full text-center text-sm text-sky-600 hover:text-sky-800 mb-2">Undo Last Action</button>
+            <div id="card" class="card bg-white rounded-xl shadow-lg p-6 min-h-[300px]"></div>
+            <div id="assist-section" class="mt-4 p-4 rounded-lg"></div>
+            <div id="actions" class="mt-4 grid grid-cols-3 gap-4">
+                <button id="not-valid-btn" class="btn bg-rose-500 hover:bg-rose-600 text-white font-bold py-3 px-4 rounded-lg shadow-md text-base">Not Valid</button>
+                <button id="research-btn" class="btn bg-sky-500 hover:bg-sky-600 text-white font-bold py-3 px-4 rounded-lg shadow-md text-base">More Research</button>
+                <button id="valid-btn" class="btn bg-teal-500 hover:bg-teal-600 text-white font-bold py-3 px-4 rounded-lg shadow-md text-base">Valid</button>
+            </div>
+        </div>
+
+        <div id="bulk-container" class="hidden container-fade opacity-0 bg-white rounded-xl shadow-lg p-6">
+            <div class="grid grid-cols-2 gap-4 mb-4">
+                <input type="text" id="filter-text" class="border rounded px-2 py-1 text-sm" placeholder="Filter by name, category...">
+                <input type="number" id="filter-spend" class="border rounded px-2 py-1 text-sm" placeholder="Min Spend (e.g., 50000)">
+            </div>
+            <div class="max-h-96 overflow-y-auto border rounded-lg">
+                <table class="w-full text-sm text-left text-gray-500">
+                    <thead class="text-xs text-gray-700 uppercase bg-gray-50 sticky top-0">
+                    <tr>
+                        <th class="p-2"><input type="checkbox" id="select-all-checkbox"></th>
+                        <th class="p-2">Company</th>
+                        <th class="p-2">Category</th>
+                        <th class="p-2">Spend</th>
+                    </tr>
+                    </thead>
+                    <tbody id="bulk-table-body"></tbody>
+                </table>
+            </div>
+            <div class="mt-4 flex justify-between items-center">
+                <p id="bulk-selected-count" class="text-xs text-gray-500">0 selected</p>
+                <div class="space-x-2">
+                    <button id="bulk-valid-btn" class="btn bg-teal-500 text-white px-3 py-1 rounded-md text-xs">Valid</button>
+                    <button id="bulk-not-valid-btn" class="btn bg-rose-500 text-white px-3 py-1 rounded-md text-xs">Not Valid</button>
+                    <button id="bulk-research-btn" class="btn bg-sky-500 text-white px-3 py-1 rounded-md text-xs">Research</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="finished-container" class="hidden container-fade opacity-0 text-center bg-white rounded-xl shadow-lg p-8 max-w-md mx-auto">
+        <h2 class="text-2xl font-bold text-gray-900">All Done!</h2>
+        <p class="mt-2 text-base text-gray-600">You've sorted all the rows. Your files are ready to be downloaded.</p>
+        <div id="summary" class="mt-4 text-left space-y-2 text-base"></div>
+        <button id="download-btn" class="mt-6 w-full btn bg-rose-500 hover:bg-rose-600 text-white font-bold py-3 px-4 rounded-lg shadow-md text-base">Download Results</button>
+        <button id="restart-btn" class="mt-4 w-full text-sm text-gray-500 hover:text-gray-700">Sort another file</button>
+    </div>
+</div>
+
+<script>
+    const elements = {
+        uploadContainer: document.getElementById('upload-container'), sorterContainer: document.getElementById('sorter-container'),
+        finishedContainer: document.getElementById('finished-container'), mainAppContainer: document.getElementById('main-app-container'),
+        bulkContainer: document.getElementById('bulk-container'), fileInput: document.getElementById('csvFileInput'),
+        fileNameDisplay: document.getElementById('fileName'), cardElement: document.getElementById('card'),
+        progressContainer: document.getElementById('progress-container'), assistSection: document.getElementById('assist-section'),
+        actionsContainer: document.getElementById('actions'), headerContainer: document.getElementById('header-container'),
+        logoContainer: document.getElementById('logo-container'), titleHeader: document.getElementById('title-header'),
+        toggleViewBtn: document.getElementById('toggle-view-btn'), bulkTableBody: document.getElementById('bulk-table-body'),
+        filterText: document.getElementById('filter-text'), filterSpend: document.getElementById('filter-spend'),
+        selectAllCheckbox: document.getElementById('select-all-checkbox'), bulkSelectedCount: document.getElementById('bulk-selected-count'),
+        validBtn: document.getElementById('valid-btn'), notValidBtn: document.getElementById('not-valid-btn'),
+        researchBtn: document.getElementById('research-btn'), downloadBtn: document.getElementById('download-btn'),
+        restartBtn: document.getElementById('restart-btn'), undoBtn: document.getElementById('undo-btn'),
+        bulkValidBtn: document.getElementById('bulk-valid-btn'), bulkNotValidBtn: document.getElementById('bulk-not-valid-btn'),
+        bulkResearchBtn: document.getElementById('bulk-research-btn'),
+    };
+    let state = { allRows: [], headers: [], unsortedRows: [], validRows: [], notValidRows: [], researchRows: [], history: [], originalFilename: '', isBulkMode: false, selectedPrimary: 1, activeTab: 1 };
+
+    // --- RULE ENGINE DATA ---
+    const localServicesCategories = new Set(['Construction Services', 'Local Restaurants & Bars', 'Plumbing, Heating & AC Services', 'Car & Truck Local Dealerships', 'Legal Services', 'Personal Injury Legal Services', 'Other Home & Building Services', 'Real Estate Agents & Listing Services', 'Home Health Care Services', 'Jewelry & Watches - Department Stores', 'Gyms, Spas & Health Clubs', 'Local Dental Care Clinics', 'National Specialty Retailers', 'Real Estate Developers & Developments', 'Casual & Fine Dining Restaurants', 'Hospitals & Health Systems', 'Insurance', 'Other Local Retailers', 'Retirement & Senior Living Communities', 'Agricultural & Horticultural Services', 'Home Improvement & Building Supplies Department Stores', 'Medical & Dental Services', 'Health Insurance', 'Other Legal Services', 'Quick Service Restaurants (QSR)', 'Local Supermarkets & Grocery Stores', 'Business Services', 'Funeral Homes & Services', 'Natural Gas Utilities', 'Mortgages/Home Lending', 'Local Automotive Supply Stores', 'Other Local Medical Clinics', 'Sporting Goods Department Stores', 'Pet Services', 'Restaurants & Bars', 'Lawn & Garden Department Stores', 'Hospital Cosmetic Surgery Care', 'Car Wash Service', 'Veterinarians & Pet Services', 'Local Dermatology Care Clinics', 'Beauty Salons', 'National Department Stores', 'Urgent Care & Walk In Clinics', 'Hospital Orthopedic Care', 'Local Beer, Wine & Liquor Stores', 'Medical Research Studies', 'Oil, Gas & Petroleum - Commercial Retailers', 'Energy & Utility Companies', 'Household Appliances Department Stores', 'Hospital Rehabilitation Care', 'Flooring Department Stores', 'Other Local Food & Beverage Stores', 'Other Household Building Materials & Equipment', 'Veterinary Services', 'Automotive Repair Service', 'Consumer Banking', 'Other Professional Services', 'Local Clothing Stores', 'Household Furniture Department Stores', 'Recycling & Sanitation Services', 'Clothing Department Stores', 'Pool Contractors & Services', 'Local Optical Care Clinics', 'Pharmacy', 'Painting Services', 'Extermination Services', 'Local Spinal/Back Care Clinics', 'Home Furnishings & Decor Department Stores', 'Local Mental Health Care Clinics', 'Local Garden Centers & Nurseries', 'Food & Beverage Services', 'Hospital Cancer/Oncology Care', 'Electricity Utilities', 'Local Transit Services', 'Medical Testing & Laboratory Services', 'Kitchen & Bath Building Materials Department Stores', 'Local Jewelry & Watch Stores', 'Night Clubs', 'Local Furniture Stores', 'Recreational Vehicle Local Dealerships', 'Hospital Cardiology Care', 'Food & Beverage Specialty Retailers', 'Consumer Investment Services & Products', 'Local Bakeries', 'Cleaning Services', 'Local Sporting Goods Stores', 'Tax Prep Services', 'Motorcycle Local Dealerships', 'Management Consulting Service', 'Passenger Bus Service', 'Car/Automotive Insurance', 'Water Utilities', 'Other Home Improvement & Building Supplies - Department Stores', 'Other Cars & Light Trucks Parts & Accessories', 'Automotive Services', 'Foodservice Providers', 'Automotive Department Stores', 'Rideshare Services', 'Food & Beverage Distributor', 'Day Care & Child Care Centers', 'Fine Jewelry', 'Waste Management Services', 'Watercraft Local Dealerships', 'Automotive Local Dealerships', 'Staffing & Recruiting Services', 'Florists', 'Electronics & Technology Department Stores', 'Consumer Lending & Financing', 'Medical Malpractice Legal Services', 'Merchant Services, Payroll & Payment Processing', 'Coffee & Specialty Restaurants', 'IT & Computer Repair Services', 'Freight Services', 'Accounting & Business Consulting Services', 'Local Reproductive Health Care Clinics', 'Dental - Personal Insurance', 'Other Medical & Dental Services', 'Food & Beverage - Department Stores', 'Transportation Services', 'Local Home & Building Stores', 'Libraries', 'Hospice/End of Life Care', 'Local Psychology/Counseling Care Clinics', 'Bankruptcy & Debt Legal Services', 'Logistics Services', 'Cameras & Supplies Department Stores', 'Outdoor Furniture Department Stores', 'Optical Services Specialty Retailers', 'Home & Building Services - Corporate Recruitment', 'Business Financial Services', 'Tanning Salons', 'Local Orthopedic Care Clinics', 'Local Radiology Care Clinics', 'Engineering Firms', 'Car, Truck & RV Rentals', 'Local Electronics & Technology Stores', 'Local Pharmacies & Medical Supply Stores', 'Laundry & Dry Cleaning Services', 'Other Financial Services & Institutions', 'Business Banking', 'Pets & Pet Supplies Department Stores', 'Kitchen & Dining Supplies - Department Stores', 'Energy & Utility Companies - Corporate', 'Household Furniture & Mattresses', 'Pools, Spas & Hot Tubs Department Stores', 'Hospital OB/GYN Care', 'Lighting Department Stores', 'Pipeline & Drilling Services', 'Mail Center', 'Printing & Copying Services', 'Hobbies Department Stores', 'Home & Building Services', 'Pizza Restaurants', 'Medical & Dental Services - Corporate Events', 'Household Flooring', 'Moving & Storage Services', 'Travel Agencies & Booking Services', 'Musical Instrument Specialty Retailers', 'Retailers & Wholesalers', 'Braces & Dental Prosthetics']);
+    const hospitalityCategories = new Set(['Tourism Promotion - US', 'Museums, Zoos & Science Centers', 'Performing Arts Centers', 'Hotels & Resorts - Chain (US)', 'Retail Casino', 'Other Parks, Recreation & Entertainment', 'Sports Complexes & Venues', 'Hotels & Resorts', 'Amusement & Water Parks', 'Hotels & Resorts - Independent (US)', 'Community & Recreation Centers', 'Theatrical Production Company', 'Spectator Sports', 'US Lotteries', 'Ballet', 'Hotels & Resorts - Independent', 'Casinos & Gaming', 'Tattoo Conference/Event', 'Hotels & Resorts - Chain (Non-US)', 'Arcades & Pool Halls', 'State, National & Other Public Parks', 'Movie Theaters & Cinemas', 'Golf Courses & Country Clubs', 'Trade Show', 'Opera', 'Passenger Cruise Lines', 'Parks, Recreation & Entertainment', 'Symphony Orchestra', 'Airports & Passenger Terminals', 'Hotels & Resorts - Casinos', 'Media Conference/Event', 'LaCrosse League', 'Vacation Rentals & Timeshares', 'Motorcycle Racing League', 'Design Conference/Event', 'Firearms Conference/Event', 'Vacations & Tours', 'Circus/Acrobats', 'Rodeo (Live Entertainment)', 'Athletic Event', 'Hotels & Resorts - Chain', 'Parks, Recreation & Entertainment - Corporate Events', 'Hotels & Resorts - Corporate Events']);
+    const educationCategories = new Set(['Colleges & Universities', 'Schools', 'Vocational & Training Schools', 'Community Colleges', 'Online Colleges & Universities', 'Primary & Secondary Education', 'Martial Arts Training and Education', 'Golf Training and Education', 'Gymnastics Training and Education', 'Swimming Training and Education', 'Football Training and Education']);
+    const governmentCategories = new Set(['US Local Governments', 'Local Government Departments & Agencies', 'Local Government Economic Development', 'US Federal Government', 'Local Government Agriculture Development']);
+
+    const categoryRules = {
+        "Default": {
+            valid:d=>{if(d.distance<30)return{reason:"Address is less than 30 miles",fields:[`pref${d.num}_distanceFromReference`]};if(d.areaCodeValid&&!d.address)return{reason:"Has Local Area Code (with no address)",fields:[`pref${d.num}_Area_Code_Valid`]};return null},
+            invalid:d=>{if(d.spend<500)return{reason:"Spend is less than $500",fields:["Outdoor Total Spend"]};if(d.distance>40&&d.areaCodeValid)return{reason:"Address is > 40 miles (even with local code)",fields:[`pref${d.num}_distanceFromReference`,`pref${d.num}_Area_Code_Valid`]};return null},
+            failReason:d=>`Fails Default Rule: Distance (${d.distance.toFixed(1)} mi) is not under 30 miles, and it lacks a valid area code to override.`
+        },
+        "Local": {
+            valid: d => (d.distance < 40 && d.areaCodeValid && d.address) ? { reason: "Local Service with valid location data.", fields: [`pref${d.num}_distanceFromReference`, `pref${d.num}_Area_Code_Valid`, `pref${d.num}_address1`] } : null,
+            failReason: d => 'Fails Local Service Rule: Must be within 40 miles, have a valid area code, and a listed address.'
+        },
+        "Hotel":{valid:d=>d.spend>25e3?{reason:"Spend is > $25,000",fields:["Outdoor Total Spend"]}:null,failReason:d=>"Fails Hotel Rule: Spend must be over $25,000."},
+        "Education":{valid:d=>{if(d.spend>5e4)return{reason:"Spend > $50,000",fields:["Outdoor Total Spend"]};if(d.isLocalState)return{reason:"Located in the same state",fields:[`pref${d.num}_state`]};if(d.distance<200)return{reason:"Located < 200 miles away",fields:[`pref${d.num}_distanceFromReference`]};return null},failReason:d=>"Fails Education Rule: Requires spend > $50k, in local state, or < 200 miles."},
+        "Tourism":{valid:d=>{if(d.spend>25e3)return{reason:"Spend > $25,000",fields:["Outdoor Total Spend"]};if(d.isLocalState)return{reason:"Located in the same state",fields:[`pref${d.num}_state`]};if(d.distance<200)return{reason:"Located < 200 miles away",fields:[`pref${d.num}_distanceFromReference`]};return null},failReason:d=>"Fails Tourism Rule: Requires spend > $25k, in local state, or < 200 miles."},
+        "Government":{valid:d=>{if(d.spend>5e3)return{reason:"Spend > $5,000",fields:["Outdoor Total Spend"]};if(d.isLocalState)return{reason:"Located in the same state",fields:[`pref${d.num}_state`]};if(d.distance<200)return{reason:"Located < 200 miles away",fields:[`pref${d.num}_distanceFromReference`]};return null},failReason:d=>"Fails Gov Rule: Requires spend > $5k, in local state, or < 200 miles."}
+    };
+
+    function parseCurrency(v){return parseFloat((v||"").replace(/[$,]/g,""))||0}
+    function parseCsvLine(l){const v=[];let c="",q=!1;for(let i=0;i<l.length;i++){const a=l[i];if('"'===a)q&&'"'===l[i+1]?(c+='"',i++):q=!q;else{if(","!==a||q)c+=a;else v.push(c),c=""}}v.push(c);return v.map(v=>v.trim())}
+    function createAndDownloadCsv(f,r){if(0===r.length)return;const h=state.headers.filter(h=>!h.startsWith("pref2")&&!h.startsWith("pref3")),e=c=>(null==c?"":String(c)).includes(",")||c.includes('"')||c.includes("\n")?`"${c.replace(/"/g,'""')}"`:c,t=h.map(e).join(","),n=r.map(r=>h.map(h=>e(r[h])).join(",")).join("\n"),o=new Blob([t+"\n"+n],{type:"text/csv;charset=utf-8;"}),s=document.createElement("a");s.setAttribute("href",URL.createObjectURL(o)),s.setAttribute("download",f),s.style.visibility="hidden",document.body.appendChild(s),s.click(),document.body.removeChild(s)}
+    function quickSearch(companyName, market) {
+        if (!companyName) return;
+        const query = `${companyName} ${market || ''} "phone number and address"`;
+        const url = `https://www.google.com/search?q=${encodeURIComponent(query.trim())}`;
+        window.open(url, "_blank");
+    }
+
+    async function geminiSearch(companyName, market) {
+        if (!companyName) return;
+        const aiTabPane = document.getElementById('tab-pane-4');
+        if (!aiTabPane) return;
+
+        aiTabPane.innerHTML = '<div class="flex items-center justify-center h-48"><div class="spinner"></div></div>';
+
+        const apiKey = "";
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+        const userPrompt = `Act as a business research assistant. For the company '${companyName}' relevant to the '${market}' market, find the following information. If no information is found for a specific field or section, return an empty string for that field. 1. Find the best local business match physically located within the specified market, even if the name is slightly different (e.g., 'Ferguson Appliances' for 'Ferguson Enterprise'). Provide its name, phone, and address. 2. Find the corporate headquarters for the original company '${companyName}'. Provide its name, phone, and address. 3. Find the ultimate parent company of '${companyName}', if one exists. Provide its name, phone, and address.`;
+        const payload = {
+            contents: [{ parts: [{ text: userPrompt }] }],
+            generationConfig: {
+                responseMimeType: "application/json",
+                responseSchema: { type: "OBJECT", properties: { localMatch: { type: "OBJECT", properties: { name: { type: "STRING" }, phone: { type: "STRING" }, address: { type: "STRING" } } }, headquarters: { type: "OBJECT", properties: { name: { type: "STRING" }, phone: { type: "STRING" }, address: { type: "STRING" } } }, parentCompany: { type: "OBJECT", properties: { name: { type: "STRING" }, phone: { type: "STRING" }, address: { type: "STRING" } } } } }
+            }
+        };
+
+        try {
+            const response = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+            if (!response.ok) throw new Error(`API Error: ${response.statusText}`);
+            const result = await response.json();
+            const text = result.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (text) displayGeminiResults(JSON.parse(text));
+            else throw new Error("No content returned from API.");
+        } catch (error) {
+            aiTabPane.innerHTML = `<p class="text-red-500 p-4">An error occurred: ${error.message}</p>`;
+        }
+    }
+
+    function displayGeminiResults(data) {
+        const aiTabPane = document.getElementById('tab-pane-4');
+        if(!aiTabPane) return;
+        const createSection = (title, item) => {
+            const content = (item && item.name)
+                ? `<p><strong>Name:</strong> ${item.name}</p><p><strong>Phone:</strong> ${item.phone || 'N/A'}</p><p><strong>Address:</strong> ${item.address || 'N/A'}</p>`
+                : `<p class="text-gray-500">No information found.</p>`;
+            return `<div class="border-b pb-3 mb-3"><h3 class="font-semibold text-base">${title}</h3><div class="text-sm">${content}</div></div>`;
+        };
+        aiTabPane.innerHTML = `
+            ${createSection('Best Local Match in Market', data.localMatch)}
+            ${createSection('Corporate Headquarters', data.headquarters)}
+            ${createSection('Parent Company', data.parentCompany)}
+        `;
+    }
+
+    function toggleView(){state.isBulkMode=!state.isBulkMode,elements.toggleViewBtn.textContent=state.isBulkMode?"Switch to Card Mode":"Switch to Bulk Mode",state.isBulkMode?(elements.sorterContainer.classList.add("hidden","opacity-0"),elements.bulkContainer.classList.remove("hidden","opacity-0"),renderBulkTable(),elements.undoBtn.style.display="none"):(elements.sorterContainer.classList.remove("hidden","opacity-0"),elements.bulkContainer.classList.add("hidden","opacity-0"),renderCard(),elements.undoBtn.style.display=state.history.length>0?"block":"none"),updateProgress()}
+
+    function getAssist(rowData, primaryNum = 1) {
+        const prefix = `pref${primaryNum}`;
+        const data = {
+            num: primaryNum, spend: parseCurrency(rowData['Outdoor Total Spend']),
+            distance: parseFloat(rowData[`${prefix}_distanceFromReference`]) || Infinity,
+            areaCodeValid: (rowData[`${prefix}_Area_Code_Valid`] || '').toLowerCase() === 'yes',
+            address: rowData[`${prefix}_address1`] || '',
+            isLocalState: (rowData[`${prefix}_state`] || '').toUpperCase() === (localStorage.getItem('localState') || ''),
+            category: rowData['Detailed Category'] || ''
+        };
+
+        if (data.spend > 100000) return { recommendation: 'Valid', reason: 'Universal Rule: Spend > $100,000.', highlightFields: ['Outdoor Total Spend'] };
+        if (data.spend > 50000 && data.distance < 50) return { recommendation: 'Valid', reason: 'Universal Rule: Spend > $50k and < 50 miles.', highlightFields: ['Outdoor Total Spend', `${prefix}_distanceFromReference`] };
+
+        let categoryType = 'Default';
+        if (localServicesCategories.has(data.category)) categoryType = 'Local';
+        else if (hospitalityCategories.has(data.category)) categoryType = (data.category === 'Tourism Promotion - US' || data.category.includes('Convention and Visitors Bureau')) ? 'Tourism' : 'Hotel';
+        else if (educationCategories.has(data.category)) categoryType = 'Education';
+        else if (governmentCategories.has(data.category)) categoryType = 'Government';
+
+        const rules = categoryRules[categoryType];
+
+        if(categoryType === 'Default') {
+            const invalidResult = rules.invalid(data);
+            if (invalidResult) return { recommendation: 'Not Valid', reason: `Default Rule: ${invalidResult.reason}`, highlightFields: invalidResult.fields };
+        }
+
+        const validResult = rules.valid(data);
+        if (validResult) return { recommendation: 'Valid', reason: `${categoryType} Rule: ${validResult.reason}`, highlightFields: validResult.fields };
+
+        const failReason = rules.failReason(data);
+        return { recommendation: 'Not Valid', reason: failReason, highlightFields: [] };
+    }
+
+    function renderCard(isFirstCard = false, isEditing = false) {
+        if (state.unsortedRows.length === 0) { showFinishedScreen(); return; }
+
+        const rowData = state.unsortedRows[0];
+        const companyName = rowData.company_name || '';
+        const subCompany = rowData.sub_company || '';
+
+        const createFieldHTML = (label, value, fieldName, isLarge = false, isEditable = false, searchEnabled = false) => {
+            let valueHTML;
+            const searchValue = (value || '').replace(/'/g, "\\'");
+            const searchIcon = searchEnabled ? `<span class="search-icon" onclick="quickSearch('${searchValue}', '${(rowData.Market||"").replace(/'/g, "\\'")}')">🔍</span>` : '';
+            if (isEditable) {
+                valueHTML = `<input type="text" data-field-input="${fieldName}" value="${value || ''}" class="w-full border rounded px-2 py-1 text-sm">`;
+            } else {
+                const valueClass = isLarge ? 'text-xl font-bold' : 'text-base';
+                valueHTML = `<p class="${valueClass} text-gray-700">${value || '<span class="text-red-600 font-normal">Missing</span>'}${searchIcon}</p>`
+            }
+            return `<div data-field="${fieldName}"><p class="text-xs font-semibold text-gray-400 uppercase tracking-wider">${label}</p>${valueHTML}</div>`;
+        };
+
+        const resultTabsHTML = [1, 2, 3].map(num => `
+            <button class="result-tab px-4 py-2 text-sm font-medium border-b-2 ${state.activeTab === num ? 'active' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}" onclick="switchTab(${num})">
+                Result ${num} ${state.selectedPrimary === num ? '★' : ''}
+            </button>
+        `).join('') + `
+            <button class="result-tab px-4 py-2 text-sm font-medium border-b-2 ${state.activeTab === 4 ? 'active' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}" onclick="switchTab(4)">
+                AI Research
+            </button>
+        `;
+
+        const resultPanesHTML = [1, 2, 3].map(num => {
+            const prefix = `pref${num}`;
+            const address = [rowData[`${prefix}_address1`], rowData[`${prefix}_city`], rowData[`${prefix}_state`]].filter(Boolean).join(', ');
+            return `
+            <div id="tab-pane-${num}" class="tab-pane p-4 space-y-3 ${state.activeTab === num ? 'active' : ''}">
+                ${!isEditing && state.selectedPrimary !== num ? `<button class="mb-4 text-xs bg-blue-500 text-white py-1 px-2 rounded hover:bg-blue-600" onclick="selectPrimary(${num})">Select as Primary</button>` : ''}
+                ${createFieldHTML('Name', rowData[prefix], prefix, false, isEditing, true)}
+                ${createFieldHTML('Phone', rowData[`${prefix}_Phone`], `${prefix}_Phone`, false, isEditing)}
+                ${createFieldHTML('Address', address, `${prefix}_address1`, false, isEditing)}
+                ${createFieldHTML('Similarity', rowData[`${prefix}_similarity`], `${prefix}_similarity`, false, isEditing)}
+                ${createFieldHTML('Distance', rowData[`${prefix}_distanceFromReference`], `${prefix}_distanceFromReference`, false, isEditing)}
+                ${createFieldHTML('Area Code Valid', rowData[`${prefix}_Area_Code_Valid`], `${prefix}_Area_Code_Valid`, false, isEditing)}
+            </div>
+        `}).join('');
+
+        elements.cardElement.innerHTML = `
+            ${!isEditing ? '<span class="edit-icon" onclick="enableCardEditing()">✎</span>' : ''}
+            <div class="p-4 border-b">
+                ${createFieldHTML('Company Name', companyName, 'company_name', true, isEditing, true)}
+                ${createFieldHTML('Sub Company', subCompany, 'sub_company', false, isEditing, true)}
+                ${createFieldHTML('Detailed Category', rowData['Detailed Category'], 'Detailed Category', false, isEditing)}
+                <div data-field="Outdoor Total Spend">
+                    <p class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Outdoor Total Spend</p>
+                    ${isEditing ? `<input type="text" data-field-input="Outdoor Total Spend" value="${rowData['Outdoor Total Spend'] || ''}" class="w-full border rounded px-2 py-1 text-sm">` : `<p class="text-2xl font-bold text-rose-500">${rowData['Outdoor Total Spend'] || '$0'}</p>`}
+                </div>
+            </div>
+            <div>
+                <nav class="-mb-px flex space-x-4 border-b">${resultTabsHTML}</nav>
+                <div class="mt-2">
+                    ${resultPanesHTML}
+                    <div id="tab-pane-4" class="tab-pane p-4 space-y-3 ${state.activeTab === 4 ? 'active' : ''}"></div>
+                </div>
+            </div>
+            ${isEditing ? `<div class="mt-4 p-4 flex justify-end space-x-2"><button class="text-sm text-red-600 font-semibold" onclick="renderCard()">Cancel</button><button class="text-sm text-green-600 font-semibold" onclick="saveAllEdits()">Save</button></div>` : ''}`;
+
+        if (!isEditing) {
+            updateAssistAndHighlights();
+            geminiSearch(companyName || subCompany, rowData.Market);
+        }
+    }
+
+    function processNext(category) {
+        if (state.unsortedRows.length === 0) return;
+        let rowToSort = { ...state.unsortedRows[0] };
+
+        if (state.selectedPrimary !== 1) {
+            const fromPrefix = `pref${state.selectedPrimary}`, toPrefix = 'pref1';
+            const fields = ['', '_Phone', '_address1', '_city', '_state', '_zip', '_Reason', '_Area_Code_Valid', '_latitude', '_longitude', '_distanceFromReference', '_similarity'];
+            fields.forEach(s => { rowToSort[`${toPrefix}${s}`] = rowToSort[`${fromPrefix}${s}`]; });
+        }
+
+        for (let i = 2; i <= 3; i++) {
+            const p = `pref${i}`;
+            const fields = ['', '_Phone', '_address1', '_city', '_state', '_zip', '_Reason', '_Area_Code_Valid', '_latitude', '_longitude', '_distanceFromReference', '_similarity'];
+            fields.forEach(s => { rowToSort[`${p}${s}`] = ''; });
+        }
+
+        state.history.push({ category, row: { ...state.unsortedRows[0] }, selectedPrimary: state.selectedPrimary });
+        elements.undoBtn.classList.remove("hidden");
+
+        const exitClass = { valid: "exit-right", "not-valid": "exit-left", research: "exit-down" }[category];
+        elements.cardElement.classList.add(exitClass);
+
+        setTimeout(() => {
+            state.unsortedRows.shift();
+            if (category === "valid") state.validRows.push(rowToSort);
+            else if (category === "not-valid") state.notValidRows.push(rowToSort);
+            else if (category === "research") state.researchRows.push(rowToSort);
+
+            elements.cardElement.classList.remove("exit-right", "exit-left", "exit-down");
+            state.selectedPrimary = 1;
+            state.activeTab = 1;
+            updateProgress();
+            renderCard();
+        }, 400);
+    }
+
+    function switchTab(num) {
+        state.activeTab = num;
+        renderCard(true); // Re-render to update active tab
+    }
+
+    function selectPrimary(num) {
+        state.selectedPrimary = num;
+        state.activeTab = num;
+        renderCard(true);
+    }
+
+    function updateAssistAndHighlights() {
+        const rowData = state.unsortedRows[0];
+        const assist = getAssist(rowData, state.selectedPrimary);
+        elements.assistSection.className = `mt-4 p-4 rounded-lg font-semibold text-base ${assist.recommendation === 'Valid' ? 'assist-valid' : 'assist-invalid'}`;
+        elements.assistSection.innerHTML = `<strong>Suggest (based on Result ${state.selectedPrimary}): ${assist.recommendation}</strong><p class="text-sm font-normal">${assist.reason}</p>`;
+
+        document.querySelectorAll('.highlight-valid, .highlight-invalid').forEach(el => el.classList.remove('highlight-valid', 'highlight-invalid'));
+        const highlightClass = assist.recommendation === 'Valid' ? 'highlight-valid' : 'highlight-invalid';
+        assist.highlightFields.forEach(field => {
+            const fieldEl = elements.cardElement.querySelector(`[data-field="${field}"]`);
+            if (fieldEl) fieldEl.classList.add(highlightClass);
+        });
+    }
+
+    function handleUndo(){if(0===state.history.length)return;const t=state.history.pop();state.unsortedRows.unshift(t.row),state.selectedPrimary=t.selectedPrimary,state.activeTab=state.selectedPrimary,"valid"===t.category?state.validRows.pop():"not-valid"===t.category?state.notValidRows.pop():"research"===t.category&&state.researchRows.pop(),0===state.history.length&&elements.undoBtn.classList.add("hidden"),updateProgress(),renderCard()}
+    function enableCardEditing(){elements.assistSection.style.display="none",elements.actionsContainer.style.display="none",elements.undoBtn.style.display="none",renderCard(!0,!0)}
+
+    function saveAllEdits(){
+        const inputs = elements.cardElement.querySelectorAll('input[data-field-input]');
+        inputs.forEach(input => {
+            const fieldName = input.getAttribute('data-field-input');
+            if (fieldName.endsWith('_address1')) {
+                const prefix = fieldName.substring(0, fieldName.indexOf('_address1'));
+                const parts = input.value.split(',').map(p => p.trim());
+                state.unsortedRows[0][`${prefix}_address1`] = parts[0] || '';
+                state.unsortedRows[0][`${prefix}_city`] = parts[1] || '';
+                state.unsortedRows[0][`${prefix}_state`] = parts[2] || '';
+            } else {
+                state.unsortedRows[0][fieldName] = input.value;
+            }
+        });
+        elements.assistSection.style.display = 'block';
+        elements.actionsContainer.style.display = 'grid';
+        if (state.history.length > 0) elements.undoBtn.style.display = 'block';
+        renderCard();
+    }
+
+    function renderBulkTable(){const t=elements.filterText.value.toLowerCase(),e=parseFloat(elements.filterSpend.value)||0;elements.bulkTableBody.innerHTML="",state.unsortedRows.forEach((r,l)=>{const n=r.company_name||r.sub_company||"",o=r["Detailed Category"]||"",a=parseCurrency(r["Outdoor Total Spend"]);(!t||n.toLowerCase().includes(t)||o.toLowerCase().includes(t))&&(!e||a>=e)&&(d=document.createElement("tr"),d.className="bg-white border-b hover:bg-gray-50",d.innerHTML=`\n                    <td class="p-2"><input type="checkbox" class="bulk-checkbox" data-index="${l}"></td>\n                    <td class="p-2 font-medium text-gray-900">${n} <span class="search-icon" onclick="quickSearch('${n.replace(/'/g,"\\'")}', '${(r.Market||"").replace(/'/g,"\\'")}')">🔍</span></td>\n                    <td class="p-2">${o}</td>\n                    <td class="p-2">${r["Outdoor Total Spend"]}</td>\n                `,elements.bulkTableBody.appendChild(d))});var d;updateSelectedCount()}
+    function updateSelectedCount(){const t=elements.bulkTableBody.querySelectorAll(".bulk-checkbox:checked").length;elements.bulkSelectedCount.textContent=`${t} selected`}
+    function handleBulkAction(t){const e=Array.from(elements.bulkTableBody.querySelectorAll(".bulk-checkbox:checked")).map(t=>parseInt(t.dataset.index)).sort((t,e)=>e-t);e.forEach(e=>{const l=state.unsortedRows[e];"valid"===t?state.validRows.push(l):"not-valid"===t?state.notValidRows.push(l):"research"===t&&state.researchRows.push(l),state.unsortedRows.splice(e,1)}),0===state.unsortedRows.length?showFinishedScreen():(renderBulkTable(),updateProgress())}
+    function updateProgress(){const t=state.unsortedRows.length,e=state.allRows.length;elements.progressContainer.textContent=`${e-t} of ${e} Sorted (${t} remaining)`}
+    function showFinishedScreen(){elements.mainAppContainer.classList.add("opacity-0"),setTimeout(()=>{elements.mainAppContainer.classList.add("hidden"),elements.finishedContainer.classList.remove("hidden"),elements.finishedContainer.classList.remove("opacity-0")},500),elements.summary.innerHTML=`<p class="p-2 bg-teal-100 rounded-md flex justify-between"><span>Valid:</span> <strong>${state.validRows.length}</strong></p><p class="p-2 bg-rose-100 rounded-md flex justify-between"><span>Not Valid:</span> <strong>${state.notValidRows.length}</strong></p><p class="p-2 bg-sky-100 rounded-md flex justify-between"><span>More Research:</span> <strong>${state.researchRows.length}</strong></p>`}
+    function resetApp(){Object.assign(state,{allRows:[],headers:[],unsortedRows:[],validRows:[],notValidRows:[],researchRows:[],history:[],originalFilename:"",isBulkMode:!1, selectedPrimary: 1, activeTab: 1}),elements.fileInput.value="",elements.headerContainer.classList.remove("flex","items-center","justify-start","space-x-4"),elements.headerContainer.classList.add("text-center"),elements.logoContainer.classList.remove("w-12","h-12"),elements.logoContainer.classList.add("w-20","h-20","mx-auto","mb-4"),elements.logoContainer.querySelector("svg").classList.remove("w-10","h-10"),elements.logoContainer.querySelector("svg").classList.add("w-12","h-12"),elements.titleHeader.classList.remove("text-2xl"),elements.titleHeader.classList.add("text-3xl"),elements.undoBtn.classList.add("hidden"),elements.finishedContainer.classList.add("opacity-0"),setTimeout(()=>{elements.finishedContainer.classList.add("hidden"),elements.mainAppContainer.classList.add("hidden"),elements.uploadContainer.classList.remove("hidden"),elements.uploadContainer.classList.remove("opacity-0"),elements.fileNameDisplay.textContent="Master CSV file"},500)}
+    function initialize(){elements.fileInput.addEventListener("change",t=>{const e=t.target.files[0];if(!e)return;state.originalFilename=e.name.replace(/\.csv$/i,""),elements.fileNameDisplay.textContent=e.name;const l=prompt("For state-specific rules, please enter the two-letter abbreviation for the local state (e.g., CA, NY):","CA");l&&2===l.trim().length?localStorage.setItem("localState",l.trim().toUpperCase()):alert("Invalid state. State-specific rules may not work correctly.");const n=new FileReader;n.onload=t=>{const l=t.target.result.split(/\r\n|\n/).filter(t=>t.trim()!=="");if(l.length<2)return void alert("CSV is empty or invalid.");
+        state.headers = l[0].split(',').map(h => h.trim());
+        state.allRows = l.slice(1).map(line => {
+            const rowObject = {};
+            parseCsvLine(line).forEach((val, i) => { rowObject[state.headers[i]] = val || '' });
+            return rowObject;
+        });
+        state.unsortedRows = [...state.allRows];
+        elements.headerContainer.classList.add("flex","items-center","justify-start","space-x-4"),elements.headerContainer.classList.remove("text-center"),elements.logoContainer.classList.remove("w-20","h-20","mx-auto","mb-4"),elements.logoContainer.classList.add("w-12","h-12"),elements.logoContainer.querySelector("svg").classList.remove("w-12","h-12"),elements.logoContainer.querySelector("svg").classList.add("w-10","h-10"),elements.titleHeader.classList.remove("text-3xl"),elements.titleHeader.classList.add("text-2xl"),elements.uploadContainer.classList.add("opacity-0"),setTimeout(()=>{elements.uploadContainer.classList.add("hidden"),elements.mainAppContainer.classList.remove("hidden"),elements.sorterContainer.classList.remove("hidden","opacity-0"),elements.bulkContainer.classList.add("hidden","opacity-0"),updateProgress(),renderCard(!0)},500)},n.readAsText(e)}),elements.validBtn.addEventListener("click",()=>processNext("valid")),elements.notValidBtn.addEventListener("click",()=>processNext("not-valid")),elements.researchBtn.addEventListener("click",()=>processNext("research")),elements.downloadBtn.addEventListener("click",()=>{const t=(t,e)=>parseCurrency(e["Outdoor Total Spend"])-parseCurrency(t["Outdoor Total Spend"]);state.validRows.sort(t),state.notValidRows.sort(t),state.researchRows.sort(t),createAndDownloadCsv(`${state.originalFilename}_Valid.csv`,state.validRows),createAndDownloadCsv(`${state.originalFilename}_Not_Valid.csv`,state.notValidRows),createAndDownloadCsv(`${state.originalFilename}_More_Research.csv`,state.researchRows)}),elements.restartBtn.addEventListener("click",resetApp),elements.undoBtn.addEventListener("click",handleUndo),elements.toggleViewBtn.addEventListener("click",toggleView),elements.filterText.addEventListener("input",renderBulkTable),elements.filterSpend.addEventListener("input",renderBulkTable),elements.selectAllCheckbox.addEventListener("change",t=>{elements.bulkTableBody.querySelectorAll(".bulk-checkbox").forEach(e=>e.checked=t.target.checked),updateSelectedCount()}),elements.bulkTableBody.addEventListener("change",updateSelectedCount),elements.bulkValidBtn.addEventListener("click",()=>handleBulkAction("valid")),elements.bulkNotValidBtn.addEventListener("click",()=>handleBulkAction("not-valid")),elements.bulkResearchBtn.addEventListener("click",()=>handleBulkAction("research")),document.addEventListener("keydown",t=>{if(elements.sorterContainer.classList.contains("hidden")||state.isBulkMode)return;const e=!!elements.cardElement.querySelector('input[type="text"]');if(e)return;"ArrowRight"===t.key?elements.validBtn.click():"ArrowLeft"===t.key?elements.notValidBtn.click():"ArrowDown"===t.key&&elements.researchBtn.click()})}
+    initialize();
+</script>
+</body>
+</html>
